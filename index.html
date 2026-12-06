@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a1119">
+    <meta name="description" content="Hold the line through 50 waves in a tactical, browser-based tower defense game.">
+    <title>Last Light — Tower Defense</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Last Light home">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>LAST<span class="brand-light">LIGHT</span></span>
+        </a>
+        <div class="topbar-center"><span class="status-pip"></span><span id="status-label">SECTOR 07 · UNDER PRESSURE</span></div>
+        <button class="icon-button" id="sound-button" aria-label="Toggle sound" title="Toggle sound">♫ <span id="sound-label">SOUND ON</span></button>
+      </header>
+
+      <section class="game-layout" aria-label="Tower defense game">
+        <aside class="sidebar sidebar-left">
+          <div class="eyebrow">COMMAND CENTER</div>
+          <h1>Hold the<br><span>line.</span></h1>
+          <p class="intro">The breach is open. Build your defense, protect the core, and survive all 50 waves.</p>
+
+          <div class="stat-card core-card">
+            <div class="card-heading"><span>CORE INTEGRITY</span><span class="core-icon">◆</span></div>
+            <div class="health-line"><strong id="health-value">100</strong><span> / 100</span></div>
+            <div class="meter"><span id="health-meter"></span></div>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat-card"><div class="card-heading">SALVAGE</div><div class="stat-value currency"><span class="credit-icon">¢</span><span id="gold-value">280</span></div></div>
+            <div class="stat-card"><div class="card-heading">ELIMINATIONS</div><div class="stat-value" id="score-value">000</div></div>
+          </div>
+
+          <div class="wave-card">
+            <div class="wave-title"><div><div class="card-heading">CURRENT WAVE</div><div class="wave-number"><span id="wave-value">01</span><small> / 50</small></div></div><div class="wave-emblem">W<span id="wave-emblem">01</span></div></div>
+            <div class="wave-meter"><span id="wave-meter"></span></div>
+            <div class="wave-meta"><span id="wave-status">READY TO DEPLOY</span><span id="wave-count">0 / 0</span></div>
+            <button class="primary-button" id="wave-button"><span class="play-glyph">▶</span><span id="wave-button-label">DEPLOY WAVE</span><span class="key-hint">SPACE</span></button>
+          </div>
+
+          <div class="left-footer"><span class="live-dot"></span> DEFENSE SYSTEMS ONLINE</div>
+        </aside>
+
+        <section class="battle-section">
+          <div class="battle-toolbar">
+            <div class="toolbar-location"><span class="location-glyph">⌖</span><div><strong>THE OUTER RIM</strong><small>FRONTIER SECTOR 07</small></div></div>
+            <div class="toolbar-actions">
+              <button class="toolbar-button" id="pause-button" aria-label="Pause game" title="Pause (P)">Ⅱ <span id="pause-label">PAUSE</span></button>
+              <div class="speed-switch" aria-label="Game speed"><button data-speed="1" class="selected" aria-label="Normal speed">1×</button><button data-speed="2" aria-label="Double speed">2×</button><button data-speed="3" aria-label="Triple speed">3×</button></div>
+              <button class="toolbar-button restart-button" id="restart-button" title="Restart (R)">↻ <span>RESET</span></button>
+            </div>
+          </div>
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas id="game-canvas" aria-label="Tower defense battlefield. Select a tower and click a highlighted build pad to place it."></canvas>
+            <div class="canvas-vignette" aria-hidden="true"></div>
+            <div class="battle-hud hud-top-left"><span class="hud-chip">● <b id="enemy-count">000</b> HOSTILES</span><span class="hud-chip">◉ <b id="tower-count">00</b> TURRETS</span></div>
+            <div class="battle-hud hud-top-right"><span class="hud-chip"><span class="mini-target">⊙</span> <b id="core-hud">100</b> CORE</span></div>
+            <div class="battle-coordinates"><span>SECTOR 07 / GRID 4B</span><span id="sim-fps">60 FPS</span></div>
+            <div class="toast" id="toast" role="status" aria-live="polite"></div>
+            <div class="overlay hidden" id="game-overlay"><div class="overlay-panel"><div class="overlay-kicker" id="overlay-kicker">SIGNAL LOST</div><h2 id="overlay-title">Core breached.</h2><p id="overlay-copy">The frontier is still yours to reclaim.</p><button class="primary-button" id="overlay-restart">↻ &nbsp; REDEPLOY</button></div></div>
+          </div>
+          <div class="battle-footer"><span><span class="legend-dot path-dot"></span> ENEMY ROUTE</span><span><span class="legend-dot core-dot"></span> THE CORE</span><span>BUILD ONLY ON <span class="build-symbol">⊕</span> PADS</span><span class="controls-hint">CLICK TO BUILD · RIGHT-CLICK TO SELL</span></div>
+        </section>
+
+        <aside class="sidebar sidebar-right">
+          <div class="panel-heading"><div><div class="eyebrow">DEFENSE GRID</div><h2>Arsenal</h2></div><span class="arsenal-count">03 <i>UNITS</i></span></div>
+          <p class="panel-intro">Choose a turret, then select an open pad on the field.</p>
+          <div class="tower-list" id="tower-list">
+            <button class="tower-option selected" data-tower="pulse" aria-pressed="true">
+              <span class="tower-art pulse-art"><span>✳</span></span><span class="tower-info"><strong>Pulse</strong><small>Rapid · single target</small><span class="tower-cost"><b>¢</b> 80</span></span><span class="tower-hotkey">1</span>
+            </button>
+            <button class="tower-option" data-tower="cannon" aria-pressed="false">
+              <span class="tower-art cannon-art"><span>◈</span></span><span class="tower-info"><strong>Cannon</strong><small>Heavy · splash damage</small><span class="tower-cost"><b>¢</b> 130</span></span><span class="tower-hotkey">2</span>
+            </button>
+            <button class="tower-option" data-tower="frost" aria-pressed="false">
+              <span class="tower-art frost-art"><span>❋</span></span><span class="tower-info"><strong>Frost</strong><small>Slow · crowd control</small><span class="tower-cost"><b>¢</b> 105</span></span><span class="tower-hotkey">3</span>
+            </button>
+          </div>
+
+          <div class="selection-panel" id="selection-panel">
+            <div class="card-heading">SELECTED TURRET</div>
+            <div class="empty-selection"><span>⌖</span><p>Select a placed turret to inspect, upgrade, or sell it.</p></div>
+            <div class="selected-details hidden" id="selected-details"></div>
+          </div>
+
+          <div class="threat-card"><div class="card-heading">THREAT ANALYSIS</div><div id="threat-analysis" class="threat-analysis"><span class="threat-symbol">⌁</span><span>Awaiting signal from the front...</span></div></div>
+
+          <div class="panel-bottom">
+            <button class="text-button" id="benchmark-button">▤ &nbsp; PERFORMANCE LAB</button>
+            <button class="text-button" id="help-button">? &nbsp; FIELD MANUAL</button>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="footerbar"><span>LAST LIGHT <span class="footer-divider">/</span> FRONTIER DEFENSE INITIATIVE</span><span>WAVE <b id="footer-wave">01</b> <span class="footer-divider">·</span> SYSTEMS NOMINAL</span></footer>
+    </main>
+    <div class="modal-backdrop hidden" id="modal-backdrop">
+      <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button class="modal-close" id="modal-close" aria-label="Close dialog">×</button>
+        <div class="eyebrow" id="modal-kicker">FIELD MANUAL</div><h2 id="modal-title">Play smart.<br><span>Hold longer.</span></h2>
+        <div class="modal-content" id="modal-content">
+          <p>Enemies travel the glowing route toward your core. Build on the marked pads; every turret chooses targets and attacks automatically.</p>
+          <div class="manual-grid"><div><b>01 — BUILD</b><span>Choose Pulse, Cannon, or Frost. Click an empty pad to deploy. Right-click a turret to sell it.</span></div><div><b>02 — UPGRADE</b><span>Select a deployed turret and invest salvage to improve its range and damage.</span></div><div><b>03 — SURVIVE</b><span>Deploy each wave when ready. Leaks cost core integrity; bosses arrive every tenth wave.</span></div><div><b>04 — ADAPT</b><span>Pulse excels at speed, Cannon punishes groups, and Frost slows the heaviest pushes.</span></div></div>
+          <p class="manual-note">No network connection required. Progress resets when the page is refreshed.</p>
+        </div>
+      </section>
+    </div>
+    <script src="game.js"></script>
+  </body>
+</html>
