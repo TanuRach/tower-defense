@@ -1,54 +1,87 @@
-# Last Light — Tower Defense
+# Last Light: Tower Defense
 
-A self-contained, browser-playable tower defense game. It runs locally from static files; the core game has no build step, package installation, backend, or network dependency.
+A self-contained, browser-playable tower defense game. Vanilla JavaScript, HTML, CSS and Canvas 2D. No framework, build step, backend or network dependency.
+
+**Live demo:** https://tower-defense-alpha-ten.vercel.app
 
 ## Run it
-
-Run the included Node.js static server (Node.js 18+):
-
-```powershell
-node server.js
+```bash
+node server.js     # Node.js 18+, then open http://127.0.0.1:8000
 ```
-
-Then visit `http://127.0.0.1:8000`. Alternatively, open `index.html` directly or use any static-file server. The game has no build or install step. Sound is synthesized in the browser and can be switched off.
-
-Run the dependency-free interaction tests with `node --test tests/smoke.test.js`.
+Or open `index.html` directly, or deploy the folder to any static host (Vercel, Netlify, Cloudflare Pages). No environment variables needed.
 
 ## How to play
+- Pick **Pulse** (rapid single target), **Cannon** (splash) or **Frost** (slows), then click a glowing build pad.
+- Towers target automatically. Select a tower to upgrade it; sell with the button or right-click.
+- Deploy waves with the button or Space. **P** pauses, **1x/2x/3x** changes speed, **R** restarts.
+- Survive all **50 waves**. Leaks reduce core integrity; bosses appear every 10th wave. Difficulty rises each wave (more enemies, higher health and speed, faster spawns).
 
-- Choose Pulse (rapid fire), Cannon (splash damage), or Frost (slows enemies), then click a glowing build pad.
-- Turrets target automatically. Select a turret to upgrade it; sell it with the button or right-click it on the field.
-- Deploy waves with the button or Space. Pause with P; choose 1×, 2×, or 3× speed; restart with R.
-- Survive all 50 waves. Enemies that reach the core reduce integrity; losing all integrity ends the run. Siege bosses appear every tenth wave.
-- The field manual is available in-game. Progress is intentionally session-only and resets on refresh.
+## Architecture
 
-## Design and architecture decisions
+| Layer | Responsibility | Implementation | Why this choice |
+|---|---|---|---|
+| **UI shell** | HUD, tower shop, upgrade/sell panel, overlays, Performance Lab | Semantic HTML + CSS (`index.html`, `styles.css`) | No framework download; DOM only updates when values change |
+| **Game loop** | Time and frame scheduling | A single `requestAnimationFrame` loop. No timer per entity | Constant overhead no matter how many entities exist |
+| **Simulation** | Movement, targeting, firing, damage, waves | Fixed **1/60 s** timestep with a bounded catch-up budget; game speed scales simulated time | Identical behavior on 60/120/144 Hz displays; no spiral of death |
+| **Entity storage** | Enemies, projectiles, towers | Dense arrays with swap-remove and small object pools | Stable memory; no per-frame allocation or garbage collection spikes |
+| **Spatial index** | Fast "what is near here?" queries | Uniform grid (`CELL` size) rebuilt each tick using linked-list cell heads (`Int32Array`) | Turns all-pairs work into nearby-cell work |
+| **Game rules** | Waves, economy, upgrades, win/lose | Data-driven tower and enemy specs; 50-wave scaling; victory and game-over states | Easy to balance and extend |
+| **Renderer** | Draws the battlefield | Canvas 2D with a cached static background and viewport culling; DPR capped at 2x | Pixel and draw cost stays bounded |
+| **Performance Lab** | Stress scene and measurement | Pins 5,000 / 100 / 1,000 and switches Reference / Grid only / Optimized live | A/B comparison on identical scenes |
 
-1. **Static web platform:** Vanilla JavaScript, semantic HTML, CSS, and Canvas 2D avoid a framework/runtime download and make the game portable and playable without external services.
-2. **Single simulation/render loop:** One `requestAnimationFrame` drives all entities. Simulation uses a fixed 1/60-second step with a bounded catch-up budget; game speed scales simulation time, not the browser loop.
-3. **Data-oriented entity lifetime:** Enemies and projectiles are stored in dense arrays. Dead entries are swap-removed and recycled through small object pools rather than retaining unbounded history or starting per-entity timers.
-4. **Tower and enemy balance:** Pulse is inexpensive and fast, Cannon is slower with area damage, and Frost trades damage for a timed slow. Scouts, runners, brutes, armored wardens, and tenth-wave bosses create distinct threats. Each wave increases health, speed, spawn count, and spawn rate; clear rewards fund upgrades and later defenses.
-5. **Explicit player feedback:** The field, route, build pads, targeting range, selected tower, core health, salvage, score, wave progress, threat messages, and outcomes are visually distinct. Mouse and keyboard controls work without a tutorial, and a field manual is available.
-6. **Progressive enhancement:** Canvas resolution is capped at 2× device pixel ratio. Static grid/route artwork is cached when the canvas resizes; only dynamic objects are drawn per frame.
+## Rendering approach
+- One Canvas 2D surface. The grid and enemy route are pre-rendered **once** to an offscreen canvas on resize and blitted each frame; only dynamic objects (towers, enemies, projectiles) are drawn per frame.
+- Entities outside the visible canvas are skipped (viewport culling), so draw cost follows what is visible, not what exists.
+- Canvas resolution is capped at 2x device pixel ratio so high-DPI screens do not multiply fill cost.
+- No image or audio assets: shapes are vector-drawn and sound is synthesized, so there is nothing to download.
 
-## Rendering and performance
+## Performance bottlenecks
 
-The battlefield is one Canvas 2D surface. A cached offscreen background contains the grid and route. Turrets, enemies, and projectiles are drawn from compact arrays by the same renderer. No image, map, or audio assets need to be downloaded.
+| Bottleneck | Why it hurts | Scale at stress load |
+|---|---|---|
+| **All-pairs collision/targeting** | Work grows as projectiles x enemies | 1,000 x 5,000 = **5,000,000 checks per frame** |
+| **Draw calls** | One canvas path per entity; each costs CPU | ~6,100 objects per frame |
+| **Static redraw** | Repainting the grid and route every frame | Avoidable fill work |
+| **Allocation / GC** | Creating objects in the hot loop causes pauses | Avoided with pools and arrays |
+| **Refresh-rate drift** | Variable-step updates change gameplay speed on different displays | Avoided with a fixed timestep |
 
-The main scaling pressure is collision/target candidate work as enemy and projectile counts rise. Regular turret target acquisition uses a fixed-cell spatial hash and checks only nearby cells. The performance lab compares that approach with an intentionally simple all-pairs collision reference at the same fixed entity counts. Enemies move along the route, towers acquire targets, and projectiles home toward enemies during the run. Its three modes are:
+## Optimizations used
 
-- **Reference:** all 1,000 projectiles test all 5,000 enemies (5,000,000 candidates per frame), and every entity is visited for drawing.
-- **Grid only:** a 64-pixel uniform-grid broad phase checks nearby cells, but rendering still visits offscreen entities. This isolates candidate filtering.
-- **Optimized:** keeps the same grid queries and skips draw calls for objects outside the visible canvas. This isolates the additional offscreen-rendering reduction.
+| # | Optimization | Targets | Effect |
+|---|---|---|---|
+| 1 | **Uniform spatial grid** broad phase | All-pairs checks | 5,000,000 -> ~820,000 checks/frame (**6.1x fewer**); frame time 166.7 -> 66.6 ms (**2.5x faster**) in the stress scene |
+| 2 | **Viewport culling** of draws | Draw cost for off-screen entities | No measurable gain in the stress scene (everything is on-screen); helps only when entities are outside the canvas |
+| 3 | **Cached offscreen background** | Static redraw | Removes per-frame grid and route painting |
+| 4 | **Dense arrays + object pools**, swap-remove | Allocation / GC | No per-frame allocation, so memory stays flat across waves |
+| 5 | **Fixed 1/60 s timestep**, single rAF loop | Refresh-rate drift, timer overhead | Same behavior on any display; no per-entity timers |
+| 6 | **DPR cap (2x)** | Fill cost on high-DPI screens | Bounded pixel work |
 
-Other costs include canvas fill/stroke work and enemy path updates. The simulation has one bounded, entity-independent update loop, so changing a wave does not create timers or animation loops per object. Fixed-step updates keep movement independent of display refresh rate. Arrays/pools, cached static drawing, viewport culling, and capped DPR keep object churn and pixel work bounded.
+## How performance was measured
+Open **Performance Lab -> Start stress test**. It pins **5,000 enemies, 100 turrets and 1,000 projectiles** and lets you switch **Reference / Grid only / Optimized** without changing the counts. It reports:
+- **Frame time / FPS:** the latest frame only, so on a 60 Hz display it flickers between steps (16.7, 33.3, 50 ms...).
+- **95th-percentile frame time** and **% of frames over 33 ms**, over a rolling 240-frame window.
+- **Candidates / frame:** broad-phase work done, the most stable signal.
 
-### Measuring performance
+**Method:** same scene and counts for every mode; after clicking a mode, wait **10 seconds** so the rolling window is not mixed with the previous mode; read the stable boxes. To make the baseline visibly break on a fast machine, Chrome DevTools **CPU throttling** was used. Results are in [NUMBERS.md](./NUMBERS.md).
 
-Open **Performance Lab → Start stress test**. The lab pins exactly 5,000 enemies, 100 turrets, and 1,000 projectiles and lets you switch modes without changing entity counts. It reports the latest frame time/FPS, rolling 95th-percentile frame time, the share of the last 240 frames over 33 ms, broad-phase candidate checks, and collision results. The table in [NUMBERS.md](./NUMBERS.md) records browser/device results. Reference is a deliberately simple all-pairs baseline, not a claim about a historical or previous LLM build. Positions continue to advance as the benchmark runs.
+### Results summary (CPU throttled, see NUMBERS.md for the setup)
 
-These are browser measurements, not hardware-independent guarantees. A visual frame-time sample includes browser scheduling and rendering; it is not a GPU profiler. Repeat the test on the target device/browser, keep the same display resolution and background load, and compare the modes after a brief warm-up. The benchmark holds entity counts constant for A/B comparisons; the campaign exercises waves, upgrades, and projectile damage.
+| Mode | Checks / frame | Frame time | FPS |
+|---|---:|---:|---:|
+| Reference | 5,000,000 | 166.7 ms | 6 |
+| Grid only | 818,143 | 66.6 ms | 15 |
+| Optimized | 822,770 | 66.6 ms | 15 |
 
-## Deployment
+The grid gives the main win (**6.1x fewer checks, 2.5x faster frames**). Culling shows no gain in this scene because every entity is already on-screen.
 
-The project is static-hosting-ready: publish the folder as-is to GitHub Pages, Netlify, Cloudflare Pages, Vercel, or another static host. No server-side configuration or environment variables are needed. A public deployment requires access to a hosting account/repository; this project folder alone does not include credentials or a configured remote.
+## Design decisions
+1. **Static web platform:** vanilla JS and Canvas 2D keep the game portable and playable without external services.
+2. **Data-oriented entities:** arrays and pools favor cache locality and zero garbage over convenience objects.
+3. **Balance:** Pulse is cheap and fast, Cannon is slow with splash, Frost trades damage for crowd control. Five enemy types (Scout, Runner, Brute, Warden, Siege Core) create distinct threats, and each wave scales health, speed, count and spawn rate.
+4. **Player feedback:** the route, build pads, ranges, selected tower, core health, salvage, score, wave progress, threat messages and outcomes are all visually distinct.
+5. **Honest benchmarking:** Reference is a deliberately simple all-pairs baseline, not a claim about a previous build. Results are browser measurements, not hardware-independent guarantees.
+
+## Limitations
+- The stress scene is a controlled benchmark (fixed counts, invulnerable pinned entities), separate from normal campaign play.
+- Offscreen culling only pays off when entities are outside the canvas.
+- Progress is session-only and resets on refresh.
